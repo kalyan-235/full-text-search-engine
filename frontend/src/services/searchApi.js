@@ -30,3 +30,12 @@ export const fetchCategories = async () => {
 
   return response.data.data;
 };
+
+// Fetch live search suggestions
+export const fetchSuggestions = async (query) => {
+  const response = await axios.get(`${API_URL}/search/suggestions`, {
+    params: { q: query }
+  });
+
+  return response.data.data;
+};

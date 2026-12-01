@@ -3,11 +3,14 @@ const router = express.Router();
 
 const {
   search,
-  getCategories
+  getCategories,
+  getSuggestions
 } = require("../controllers/searchController");
 
 // Get categories
 router.get("/categories", getCategories);
+
+router.get("/suggestions", getSuggestions);
 
 // Search documents
 router.get("/", search);

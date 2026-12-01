@@ -4,7 +4,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import {
   searchDocuments,
-  fetchCategories
+  fetchCategories,
+  fetchSuggestions
 } from "../services/searchApi";
 
 import "./SearchResults.css";
@@ -20,9 +21,15 @@ function SearchResults() {
 
   const [inputQuery, setInputQuery] = useState(query);
   const [searchData, setSearchData] = useState(null);
+
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoryError, setCategoryError] = useState("");
+
+  // Autocomplete states
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -65,6 +72,7 @@ function SearchResults() {
 
     if (!query.trim()) {
       setSearchData(null);
+      setLoading(false);
       return;
     }
 
@@ -90,7 +98,7 @@ function SearchResults() {
         if (active) {
           setError(
             err.response?.data?.message ||
-            "Unable to fetch search results. Please try again."
+              "Unable to fetch search results. Please try again."
           );
           setSearchData(null);
         }
@@ -108,14 +116,76 @@ function SearchResults() {
     };
   }, [query, page, category, sort]);
 
+  // Live search suggestions with 300ms debounce
+  useEffect(() => {
+    const searchTerm = inputQuery.trim();
+
+    if (!showSuggestions || searchTerm.length < 2) {
+      setSuggestions([]);
+      setSuggestionsLoading(false);
+      return;
+    }
+
+    let active = true;
+
+    const timer = setTimeout(async () => {
+      try {
+        setSuggestionsLoading(true);
+
+        const data = await fetchSuggestions(searchTerm);
+
+        if (active) {
+          setSuggestions(data);
+        }
+      } catch (err) {
+        if (active) {
+          console.error("Suggestions error:", err);
+          setSuggestions([]);
+        }
+      } finally {
+        if (active) {
+          setSuggestionsLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [inputQuery, showSuggestions]);
+
+  // Handle input changes
+  const handleInputChange = (e) => {
+    setInputQuery(e.target.value);
+    setShowSuggestions(true);
+  };
+
   // Handle new search
   const handleSearch = (e) => {
     e.preventDefault();
 
     if (!inputQuery.trim()) return;
 
+    setShowSuggestions(false);
+    setSuggestions([]);
+
     setSearchParams({
       q: inputQuery.trim(),
+      page: "1",
+      category,
+      sort
+    });
+  };
+
+  // Handle suggestion click
+  const handleSuggestionClick = (suggestion) => {
+    setInputQuery(suggestion);
+    setShowSuggestions(false);
+    setSuggestions([]);
+
+    setSearchParams({
+      q: suggestion,
       page: "1",
       category,
       sort
@@ -176,13 +246,56 @@ function SearchResults() {
           </span>
         </div>
 
-        <form className="results-search-form" onSubmit={handleSearch}>
-          <input
-            type="text"
-            placeholder="Search anything..."
-            value={inputQuery}
-            onChange={(e) => setInputQuery(e.target.value)}
-          />
+        {/* Search Form with Autocomplete */}
+        <form
+          className="results-search-form"
+          onSubmit={handleSearch}
+        >
+          <div className="search-input-wrapper">
+
+            <input
+              type="text"
+              placeholder="Search anything..."
+              value={inputQuery}
+              onChange={handleInputChange}
+              onFocus={() => setShowSuggestions(true)}
+              autoComplete="off"
+            />
+
+            {/* Suggestions Dropdown */}
+            {showSuggestions && inputQuery.trim().length >= 2 && (
+              <div className="suggestions-dropdown">
+
+                {suggestionsLoading && (
+                  <div className="suggestion-message">
+                    Loading suggestions...
+                  </div>
+                )}
+
+                {!suggestionsLoading && suggestions.length > 0 && (
+                  suggestions.map((suggestion, index) => (
+                    <button
+                      type="button"
+                      key={`${suggestion}-${index}`}
+                      className="suggestion-item"
+                      onClick={() => handleSuggestionClick(suggestion)}
+                    >
+                      <span>⌕</span>
+                      {suggestion}
+                    </button>
+                  ))
+                )}
+
+                {!suggestionsLoading && suggestions.length === 0 && (
+                  <div className="suggestion-message">
+                    No suggestions found
+                  </div>
+                )}
+
+              </div>
+            )}
+
+          </div>
 
           <button type="submit">
             Search
@@ -274,13 +387,17 @@ function SearchResults() {
 
             </div>
 
+            {/* Search Results */}
             {results.length > 0 ? (
               <>
 
                 <div className="results-list">
 
                   {results.map((item) => (
-                    <article className="result-card" key={item._id}>
+                    <article
+                      className="result-card"
+                      key={item._id}
+                    >
 
                       <div className="result-category">
                         {item.category || "Uncategorized"}
