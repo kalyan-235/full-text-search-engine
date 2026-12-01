@@ -1,0 +1,53 @@
+const stopWords = new Set([
+  "a",
+  "an",
+  "the",
+  "is",
+  "are",
+  "was",
+  "were",
+  "am",
+  "be",
+  "been",
+  "being",
+  "for",
+  "and",
+  "or",
+  "but",
+  "of",
+  "in",
+  "on",
+  "at",
+  "to",
+  "from",
+  "with",
+  "by",
+  "as",
+  "it",
+  "this",
+  "that",
+  "these",
+  "those",
+  "he",
+  "she",
+  "they",
+  "we",
+  "you",
+  "i",
+  "my",
+  "your",
+  "their",
+  "our",
+  "do",
+  "does",
+  "did",
+  "have",
+  "has",
+  "had"
+]);
+
+function removeStopWords(words) {
+  return words.filter(word => !stopWords.has(word));
+}
+
+module.exports = removeStopWords;
