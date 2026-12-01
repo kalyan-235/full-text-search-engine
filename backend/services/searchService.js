@@ -6,17 +6,22 @@ const Posting = require("../models/Posting");
 const preprocess = require("./preprocess");
 const calculateBM25 = require("./bm25");
 const expandQueryTerms = require("./fuzzySearch");
+const highlightText = require("./highlighter");
 
-async function searchDocuments(query) {
+async function searchDocuments(query, page = 1, limit = 10) {
+  // Pagination validation
+page = Math.max(1, parseInt(page, 10) || 1);
+limit = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
+
+const skip = (page - 1) * limit;
+
   // 1. Validate query
   if (!query || !query.trim()) {
     throw new Error("Search query is required");
   }
 
-  // 2. Preprocess search query
+  // 2. Preprocess query
   const processedTerms = preprocess(query);
-
-  // Remove duplicate terms
   const queryTerms = [...new Set(processedTerms)];
 
   if (queryTerms.length === 0) {
@@ -29,7 +34,7 @@ async function searchDocuments(query) {
     };
   }
 
-  // 3. Find total indexed documents
+  // 3. Count indexed documents
   const totalDocuments = await Document.countDocuments({
     isIndexed: true
   });
@@ -46,45 +51,34 @@ async function searchDocuments(query) {
 
   // 4. Calculate average document length
   const lengthData = await Document.aggregate([
-    {
-      $match: {
-        isIndexed: true
-      }
-    },
+    { $match: { isIndexed: true } },
     {
       $group: {
         _id: null,
-        averageLength: {
-          $avg: "$indexedWordCount"
-        }
+        averageLength: { $avg: "$indexedWordCount" }
       }
     }
   ]);
 
-  const averageDocumentLength =
-    lengthData[0]?.averageLength || 1;
+  const averageDocumentLength = lengthData[0]?.averageLength || 1;
 
-  // 5. Expand query terms using fuzzy matching
-  const {
-    expandedTerms,
-    suggestions
-  } = await expandQueryTerms(queryTerms);
+  // 5. Fuzzy search
+  const { expandedTerms, suggestions } =
+    await expandQueryTerms(queryTerms);
 
   if (expandedTerms.length === 0) {
     return {
       query,
       processedTerms,
       totalDocuments,
-      averageDocumentLength: Number(
-        averageDocumentLength.toFixed(2)
-      ),
+      averageDocumentLength: Number(averageDocumentLength.toFixed(2)),
       totalResults: 0,
       fuzzySuggestions: suggestions,
       results: []
     };
   }
 
-  // 6. Find expanded terms in IndexTerm collection
+  // 6. Find matching index terms
   const indexTerms = await IndexTerm.find({
     term: { $in: expandedTerms }
   });
@@ -92,10 +86,7 @@ async function searchDocuments(query) {
   const termFrequencyMap = new Map();
 
   indexTerms.forEach((item) => {
-    termFrequencyMap.set(
-      item.term,
-      item.documentFrequency
-    );
+    termFrequencyMap.set(item.term, item.documentFrequency);
   });
 
   // 7. Find matching postings
@@ -103,12 +94,10 @@ async function searchDocuments(query) {
     term: { $in: expandedTerms }
   });
 
-  // 8. Get unique matching document IDs
+  // 8. Get unique document IDs
   const documentIds = [
     ...new Set(
-      postings.map((posting) =>
-        posting.documentId.toString()
-      )
+      postings.map((posting) => posting.documentId.toString())
     )
   ];
 
@@ -121,10 +110,7 @@ async function searchDocuments(query) {
   const documentMap = new Map();
 
   documents.forEach((document) => {
-    documentMap.set(
-      document._id.toString(),
-      document
-    );
+    documentMap.set(document._id.toString(), document);
   });
 
   // 10. Calculate BM25 scores
@@ -136,8 +122,7 @@ async function searchDocuments(query) {
 
     if (!document) continue;
 
-    const documentFrequency =
-      termFrequencyMap.get(posting.term);
+    const documentFrequency = termFrequencyMap.get(posting.term);
 
     if (!documentFrequency) continue;
 
@@ -163,26 +148,64 @@ async function searchDocuments(query) {
     result.matchedTerms.push(posting.term);
   }
 
-  // 11. Sort by relevance score
-  const results = Array.from(scores.values())
+
+  // 11. Sort all matching results and add highlighting
+  const allResults = Array.from(scores.values())
     .sort((a, b) => b.score - a.score)
     .map((item) => ({
       _id: item.document._id,
       title: item.document.title,
       content: item.document.content,
       category: item.document.category,
+
+      highlightedTitle: highlightText(
+        item.document.title,
+        item.matchedTerms
+      ),
+
+      highlightedContent: highlightText(
+        item.document.content,
+        item.matchedTerms
+      ),
+
       score: Number(item.score.toFixed(6)),
-      matchedTerms: item.matchedTerms
+      matchedTerms: [...new Set(item.matchedTerms)]
     }));
 
-  // 12. Return search results
+  // 12. Apply pagination
+  const totalResults = allResults.length;
+
+  const totalPages = Math.ceil(totalResults / limit);
+
+  const results = allResults.slice(skip, skip + limit);
+
+  // 13. Return paginated results
   return {
     query,
     processedTerms,
     totalDocuments,
-    averageDocumentLength: Number(
-      averageDocumentLength.toFixed(2)
-    ),
+    averageDocumentLength: Number(averageDocumentLength.toFixed(2)),
+
+    pagination: {
+      currentPage: page,
+      limit,
+      totalResults,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPreviousPage: page > 1
+    },
+
+    fuzzySuggestions: suggestions,
+    results
+  };
+
+
+  // 14. Return search results
+  return {
+    query,
+    processedTerms,
+    totalDocuments,
+    averageDocumentLength: Number(averageDocumentLength.toFixed(2)),
     totalResults: results.length,
     fuzzySuggestions: suggestions,
     results

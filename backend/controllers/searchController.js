@@ -3,9 +3,9 @@ const searchDocuments = require("../services/searchService");
 
 const search = async (req, res) => {
   try {
-    const { q } = req.query;
+    const { q, page, limit } = req.query;
 
-    const result = await searchDocuments(q);
+    const result = await searchDocuments(q, page, limit);
 
     res.status(200).json({
       success: true,
