@@ -2,7 +2,11 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { searchDocuments } from "../services/searchApi";
+import {
+  searchDocuments,
+  fetchCategories
+} from "../services/searchApi";
+
 import "./SearchResults.css";
 
 function SearchResults() {
@@ -11,13 +15,51 @@ function SearchResults() {
 
   const query = searchParams.get("q") || "";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const category = searchParams.get("category") || "all";
+  const sort = searchParams.get("sort") || "relevance";
 
   const [inputQuery, setInputQuery] = useState(query);
   const [searchData, setSearchData] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoryError, setCategoryError] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Fetch search results whenever query or page changes
+  // Fetch categories from MongoDB
+  useEffect(() => {
+    let active = true;
+
+    const loadCategories = async () => {
+      try {
+        setCategoriesLoading(true);
+        setCategoryError("");
+
+        const data = await fetchCategories();
+
+        if (active) {
+          setCategories(data);
+        }
+      } catch (err) {
+        if (active) {
+          setCategoryError("Unable to load categories.");
+        }
+      } finally {
+        if (active) {
+          setCategoriesLoading(false);
+        }
+      }
+    };
+
+    loadCategories();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Fetch search results whenever options change
   useEffect(() => {
     setInputQuery(query);
 
@@ -33,7 +75,13 @@ function SearchResults() {
         setLoading(true);
         setError("");
 
-        const data = await searchDocuments(query, page, 10);
+        const data = await searchDocuments(
+          query,
+          page,
+          10,
+          category,
+          sort
+        );
 
         if (active) {
           setSearchData(data);
@@ -58,7 +106,7 @@ function SearchResults() {
     return () => {
       active = false;
     };
-  }, [query, page]);
+  }, [query, page, category, sort]);
 
   // Handle new search
   const handleSearch = (e) => {
@@ -66,14 +114,41 @@ function SearchResults() {
 
     if (!inputQuery.trim()) return;
 
-    navigate(`/search?q=${encodeURIComponent(inputQuery.trim())}`);
+    setSearchParams({
+      q: inputQuery.trim(),
+      page: "1",
+      category,
+      sort
+    });
+  };
+
+  // Handle category filter
+  const handleCategoryChange = (e) => {
+    setSearchParams({
+      q: query,
+      page: "1",
+      category: e.target.value,
+      sort
+    });
+  };
+
+  // Handle sorting
+  const handleSortChange = (e) => {
+    setSearchParams({
+      q: query,
+      page: "1",
+      category,
+      sort: e.target.value
+    });
   };
 
   // Handle pagination
   const handlePageChange = (newPage) => {
     setSearchParams({
       q: query,
-      page: String(newPage)
+      page: String(newPage),
+      category,
+      sort
     });
 
     window.scrollTo({
@@ -140,6 +215,7 @@ function SearchResults() {
 
         {!loading && !error && searchData && (
           <>
+
             <div className="results-info">
               <h2>
                 Search results for "{query}"
@@ -150,8 +226,57 @@ function SearchResults() {
               </p>
             </div>
 
+            {/* Filters and Sorting */}
+            <div className="results-controls">
+
+              <div className="filter-group">
+                <label htmlFor="category-filter">
+                  Category
+                </label>
+
+                <select
+                  id="category-filter"
+                  value={category}
+                  onChange={handleCategoryChange}
+                  disabled={categoriesLoading}
+                >
+                  <option value="all">All Categories</option>
+
+                  {categories.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+
+                {categoryError && (
+                  <small className="error-message">
+                    {categoryError}
+                  </small>
+                )}
+              </div>
+
+              <div className="filter-group">
+                <label htmlFor="sort-filter">
+                  Sort By
+                </label>
+
+                <select
+                  id="sort-filter"
+                  value={sort}
+                  onChange={handleSortChange}
+                >
+                  <option value="relevance">Relevance</option>
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                </select>
+              </div>
+
+            </div>
+
             {results.length > 0 ? (
               <>
+
                 <div className="results-list">
 
                   {results.map((item) => (
@@ -230,10 +355,11 @@ function SearchResults() {
               <div className="no-results">
                 <h3>No documents found</h3>
                 <p>
-                  Try another search term or check your spelling.
+                  Try another category or search term.
                 </p>
               </div>
             )}
+
           </>
         )}
 

@@ -8,19 +8,46 @@ const calculateBM25 = require("./bm25");
 const expandQueryTerms = require("./fuzzySearch");
 const highlightText = require("./highlighter");
 
-async function searchDocuments(query, page = 1, limit = 10) {
-  // Pagination validation
-page = Math.max(1, parseInt(page, 10) || 1);
-limit = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
+// Pagination response helper
+function createPagination(page, limit, totalResults) {
+  const totalPages = Math.ceil(totalResults / limit);
 
-const skip = (page - 1) * limit;
+  return {
+    currentPage: page,
+    limit,
+    totalResults,
+    totalPages,
+    hasNextPage: page < totalPages,
+    hasPreviousPage: page > 1
+  };
+}
 
-  // 1. Validate query
+async function searchDocuments(
+  query,
+  page = 1,
+  limit = 10,
+  category = "all",
+  sort = "relevance"
+) {
+  // 1. Validate pagination
+  page = Math.max(1, parseInt(page, 10) || 1);
+  limit = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
+
+  const skip = (page - 1) * limit;
+
+  // 2. Validate sorting option
+  const allowedSortOptions = ["relevance", "newest", "oldest"];
+
+  if (!allowedSortOptions.includes(sort)) {
+    sort = "relevance";
+  }
+
+  // 3. Validate query
   if (!query || !query.trim()) {
     throw new Error("Search query is required");
   }
 
-  // 2. Preprocess query
+  // 4. Preprocess query
   const processedTerms = preprocess(query);
   const queryTerms = [...new Set(processedTerms)];
 
@@ -28,13 +55,13 @@ const skip = (page - 1) * limit;
     return {
       query,
       processedTerms,
-      totalResults: 0,
+      pagination: createPagination(page, limit, 0),
       fuzzySuggestions: {},
       results: []
     };
   }
 
-  // 3. Count indexed documents
+  // 5. Count all indexed documents
   const totalDocuments = await Document.countDocuments({
     isIndexed: true
   });
@@ -43,13 +70,14 @@ const skip = (page - 1) * limit;
     return {
       query,
       processedTerms,
-      totalResults: 0,
+      totalDocuments: 0,
+      pagination: createPagination(page, limit, 0),
       fuzzySuggestions: {},
       results: []
     };
   }
 
-  // 4. Calculate average document length
+  // 6. Calculate average document length
   const lengthData = await Document.aggregate([
     { $match: { isIndexed: true } },
     {
@@ -62,7 +90,7 @@ const skip = (page - 1) * limit;
 
   const averageDocumentLength = lengthData[0]?.averageLength || 1;
 
-  // 5. Fuzzy search
+  // 7. Fuzzy search
   const { expandedTerms, suggestions } =
     await expandQueryTerms(queryTerms);
 
@@ -72,13 +100,13 @@ const skip = (page - 1) * limit;
       processedTerms,
       totalDocuments,
       averageDocumentLength: Number(averageDocumentLength.toFixed(2)),
-      totalResults: 0,
+      pagination: createPagination(page, limit, 0),
       fuzzySuggestions: suggestions,
       results: []
     };
   }
 
-  // 6. Find matching index terms
+  // 8. Find matching index terms
   const indexTerms = await IndexTerm.find({
     term: { $in: expandedTerms }
   });
@@ -89,23 +117,32 @@ const skip = (page - 1) * limit;
     termFrequencyMap.set(item.term, item.documentFrequency);
   });
 
-  // 7. Find matching postings
+  // 9. Find matching postings
   const postings = await Posting.find({
     term: { $in: expandedTerms }
   });
 
-  // 8. Get unique document IDs
+  // 10. Get unique document IDs
   const documentIds = [
     ...new Set(
       postings.map((posting) => posting.documentId.toString())
     )
   ];
 
-  // 9. Fetch matching documents
-  const documents = await Document.find({
+  // 11. Build document query with category filter
+  const documentQuery = {
     _id: { $in: documentIds },
     isIndexed: true
-  }).select("title content category indexedWordCount");
+  };
+
+  if (category && category !== "all") {
+    documentQuery.category = category;
+  }
+
+  // 12. Fetch matching documents
+  const documents = await Document.find(documentQuery).select(
+    "title content category indexedWordCount createdAt"
+  );
 
   const documentMap = new Map();
 
@@ -113,7 +150,7 @@ const skip = (page - 1) * limit;
     documentMap.set(document._id.toString(), document);
   });
 
-  // 10. Calculate BM25 scores
+  // 13. Calculate BM25 scores
   const scores = new Map();
 
   for (const posting of postings) {
@@ -148,65 +185,61 @@ const skip = (page - 1) * limit;
     result.matchedTerms.push(posting.term);
   }
 
+  // 14. Convert scores into search results
+  const allResults = Array.from(scores.values()).map((item) => ({
+    _id: item.document._id,
+    title: item.document.title,
+    content: item.document.content,
+    category: item.document.category,
+    createdAt: item.document.createdAt,
 
-  // 11. Sort all matching results and add highlighting
-  const allResults = Array.from(scores.values())
-    .sort((a, b) => b.score - a.score)
-    .map((item) => ({
-      _id: item.document._id,
-      title: item.document.title,
-      content: item.document.content,
-      category: item.document.category,
+    highlightedTitle: highlightText(
+      item.document.title,
+      item.matchedTerms
+    ),
 
-      highlightedTitle: highlightText(
-        item.document.title,
-        item.matchedTerms
-      ),
+    highlightedContent: highlightText(
+      item.document.content,
+      item.matchedTerms
+    ),
 
-      highlightedContent: highlightText(
-        item.document.content,
-        item.matchedTerms
-      ),
+    score: Number(item.score.toFixed(6)),
+    matchedTerms: [...new Set(item.matchedTerms)]
+  }));
 
-      score: Number(item.score.toFixed(6)),
-      matchedTerms: [...new Set(item.matchedTerms)]
-    }));
+  // 15. Apply sorting
+  if (sort === "newest") {
+    allResults.sort(
+      (a, b) =>
+        new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+    );
+  } else if (sort === "oldest") {
+    allResults.sort(
+      (a, b) =>
+        new Date(a.createdAt || 0) - new Date(b.createdAt || 0)
+    );
+  } else {
+    // Default: highest BM25 score first
+    allResults.sort((a, b) => b.score - a.score);
+  }
 
-  // 12. Apply pagination
+  // 16. Apply pagination after filtering and sorting
   const totalResults = allResults.length;
-
-  const totalPages = Math.ceil(totalResults / limit);
 
   const results = allResults.slice(skip, skip + limit);
 
-  // 13. Return paginated results
+  // 17. Return final response
   return {
     query,
     processedTerms,
     totalDocuments,
     averageDocumentLength: Number(averageDocumentLength.toFixed(2)),
 
-    pagination: {
-      currentPage: page,
-      limit,
-      totalResults,
-      totalPages,
-      hasNextPage: page < totalPages,
-      hasPreviousPage: page > 1
-    },
+    category,
+    sort,
 
-    fuzzySuggestions: suggestions,
-    results
-  };
+    pagination: createPagination(page, limit, totalResults),
 
-
-  // 14. Return search results
-  return {
-    query,
-    processedTerms,
-    totalDocuments,
-    averageDocumentLength: Number(averageDocumentLength.toFixed(2)),
-    totalResults: results.length,
     fuzzySuggestions: suggestions,
     results
   };
