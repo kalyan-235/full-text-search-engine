@@ -10,7 +10,9 @@ const app = express();
 // Middleware
 app.use(cors());
 app.use(express.json());
+
 app.use("/api/documents", require("./routes/documentRoutes"));
+app.use("/api/search", require("./routes/searchRoutes"));
 
 // MongoDB connection
 connectDB();
