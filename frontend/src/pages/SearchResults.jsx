@@ -1,0 +1,250 @@
+
+import React, { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+
+import { searchDocuments } from "../services/searchApi";
+import "./SearchResults.css";
+
+function SearchResults() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  const query = searchParams.get("q") || "";
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
+
+  const [inputQuery, setInputQuery] = useState(query);
+  const [searchData, setSearchData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  // Fetch search results whenever query or page changes
+  useEffect(() => {
+    setInputQuery(query);
+
+    if (!query.trim()) {
+      setSearchData(null);
+      return;
+    }
+
+    let active = true;
+
+    const fetchResults = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const data = await searchDocuments(query, page, 10);
+
+        if (active) {
+          setSearchData(data);
+        }
+      } catch (err) {
+        if (active) {
+          setError(
+            err.response?.data?.message ||
+            "Unable to fetch search results. Please try again."
+          );
+          setSearchData(null);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchResults();
+
+    return () => {
+      active = false;
+    };
+  }, [query, page]);
+
+  // Handle new search
+  const handleSearch = (e) => {
+    e.preventDefault();
+
+    if (!inputQuery.trim()) return;
+
+    navigate(`/search?q=${encodeURIComponent(inputQuery.trim())}`);
+  };
+
+  // Handle pagination
+  const handlePageChange = (newPage) => {
+    setSearchParams({
+      q: query,
+      page: String(newPage)
+    });
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
+  };
+
+  const pagination = searchData?.pagination;
+  const results = searchData?.results || [];
+
+  return (
+    <div className="results-page">
+
+      {/* Header */}
+      <header className="results-header">
+
+        <div
+          className="results-logo"
+          onClick={() => navigate("/")}
+        >
+          <span className="results-logo-icon">S</span>
+          <span>
+            Search<span className="results-logo-highlight">Engine</span>
+          </span>
+        </div>
+
+        <form className="results-search-form" onSubmit={handleSearch}>
+          <input
+            type="text"
+            placeholder="Search anything..."
+            value={inputQuery}
+            onChange={(e) => setInputQuery(e.target.value)}
+          />
+
+          <button type="submit">
+            Search
+          </button>
+        </form>
+
+        <button
+          className="home-button"
+          onClick={() => navigate("/")}
+        >
+          Home
+        </button>
+
+      </header>
+
+      {/* Results Section */}
+      <main className="results-container">
+
+        {loading && (
+          <div className="loading-message">
+            Searching documents...
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="error-message">
+            {error}
+          </div>
+        )}
+
+        {!loading && !error && searchData && (
+          <>
+            <div className="results-info">
+              <h2>
+                Search results for "{query}"
+              </h2>
+
+              <p>
+                {pagination?.totalResults ?? results.length} documents found
+              </p>
+            </div>
+
+            {results.length > 0 ? (
+              <>
+                <div className="results-list">
+
+                  {results.map((item) => (
+                    <article className="result-card" key={item._id}>
+
+                      <div className="result-category">
+                        {item.category || "Uncategorized"}
+                      </div>
+
+                      <h3 className="result-title">
+                        {item.highlightedTitle ? (
+                          <span
+                            dangerouslySetInnerHTML={{
+                              __html: item.highlightedTitle
+                            }}
+                          />
+                        ) : (
+                          item.title
+                        )}
+                      </h3>
+
+                      <p className="result-content">
+                        {item.highlightedContent ? (
+                          <span
+                            dangerouslySetInnerHTML={{
+                              __html: item.highlightedContent
+                            }}
+                          />
+                        ) : (
+                          item.content
+                        )}
+                      </p>
+
+                      <div className="result-meta">
+                        <span>
+                          Relevance Score: {item.score}
+                        </span>
+
+                        <span>
+                          Matched: {item.matchedTerms?.join(", ")}
+                        </span>
+                      </div>
+
+                    </article>
+                  ))}
+
+                </div>
+
+                {/* Pagination */}
+                {pagination && pagination.totalPages > 1 && (
+                  <div className="pagination">
+
+                    <button
+                      disabled={!pagination.hasPreviousPage}
+                      onClick={() => handlePageChange(page - 1)}
+                    >
+                      Previous
+                    </button>
+
+                    <span>
+                      Page {pagination.currentPage} of {pagination.totalPages}
+                    </span>
+
+                    <button
+                      disabled={!pagination.hasNextPage}
+                      onClick={() => handlePageChange(page + 1)}
+                    >
+                      Next
+                    </button>
+
+                  </div>
+                )}
+
+              </>
+            ) : (
+              <div className="no-results">
+                <h3>No documents found</h3>
+                <p>
+                  Try another search term or check your spelling.
+                </p>
+              </div>
+            )}
+          </>
+        )}
+
+      </main>
+
+      <footer className="results-footer">
+        © 2026 SearchEngine. Built with MERN Stack.
+      </footer>
+
+    </div>
+  );
+}
+
+export default SearchResults;
