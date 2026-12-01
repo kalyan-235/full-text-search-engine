@@ -27,6 +27,11 @@ const documentSchema = new mongoose.Schema(
       type: Number,
       default: 0
     },
+    
+    indexedWordCount: {
+      type: Number,
+      default: 0
+    },
 
     isIndexed: {
       type: Boolean,

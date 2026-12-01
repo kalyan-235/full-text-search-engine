@@ -11,6 +11,13 @@ const {
   deleteDocument
 } = require("../controllers/documentController");
 
+const {
+  indexDocument
+} = require("../controllers/indexController");
+
+// Build inverted index
+router.post("/:id/index", indexDocument);
+
 // Create
 router.post("/", createDocument);
 
