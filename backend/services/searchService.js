@@ -5,6 +5,7 @@ const Posting = require("../models/Posting");
 
 const preprocess = require("./preprocess");
 const calculateBM25 = require("./bm25");
+const expandQueryTerms = require("./fuzzySearch");
 
 async function searchDocuments(query) {
   // 1. Validate query
@@ -23,6 +24,7 @@ async function searchDocuments(query) {
       query,
       processedTerms,
       totalResults: 0,
+      fuzzySuggestions: {},
       results: []
     };
   }
@@ -37,6 +39,7 @@ async function searchDocuments(query) {
       query,
       processedTerms,
       totalResults: 0,
+      fuzzySuggestions: {},
       results: []
     };
   }
@@ -61,9 +64,29 @@ async function searchDocuments(query) {
   const averageDocumentLength =
     lengthData[0]?.averageLength || 1;
 
-  // 5. Find query terms in IndexTerm collection
+  // 5. Expand query terms using fuzzy matching
+  const {
+    expandedTerms,
+    suggestions
+  } = await expandQueryTerms(queryTerms);
+
+  if (expandedTerms.length === 0) {
+    return {
+      query,
+      processedTerms,
+      totalDocuments,
+      averageDocumentLength: Number(
+        averageDocumentLength.toFixed(2)
+      ),
+      totalResults: 0,
+      fuzzySuggestions: suggestions,
+      results: []
+    };
+  }
+
+  // 6. Find expanded terms in IndexTerm collection
   const indexTerms = await IndexTerm.find({
-    term: { $in: queryTerms }
+    term: { $in: expandedTerms }
   });
 
   const termFrequencyMap = new Map();
@@ -75,12 +98,12 @@ async function searchDocuments(query) {
     );
   });
 
-  // 6. Find matching postings
+  // 7. Find matching postings
   const postings = await Posting.find({
-    term: { $in: queryTerms }
+    term: { $in: expandedTerms }
   });
 
-  // 7. Get unique matching document IDs
+  // 8. Get unique matching document IDs
   const documentIds = [
     ...new Set(
       postings.map((posting) =>
@@ -89,7 +112,7 @@ async function searchDocuments(query) {
     )
   ];
 
-  // 8. Fetch matching documents
+  // 9. Fetch matching documents
   const documents = await Document.find({
     _id: { $in: documentIds },
     isIndexed: true
@@ -104,7 +127,7 @@ async function searchDocuments(query) {
     );
   });
 
-  // 9. Calculate BM25 scores
+  // 10. Calculate BM25 scores
   const scores = new Map();
 
   for (const posting of postings) {
@@ -140,7 +163,7 @@ async function searchDocuments(query) {
     result.matchedTerms.push(posting.term);
   }
 
-  // 10. Sort by relevance score
+  // 11. Sort by relevance score
   const results = Array.from(scores.values())
     .sort((a, b) => b.score - a.score)
     .map((item) => ({
@@ -152,6 +175,7 @@ async function searchDocuments(query) {
       matchedTerms: item.matchedTerms
     }));
 
+  // 12. Return search results
   return {
     query,
     processedTerms,
@@ -160,6 +184,7 @@ async function searchDocuments(query) {
       averageDocumentLength.toFixed(2)
     ),
     totalResults: results.length,
+    fuzzySuggestions: suggestions,
     results
   };
 }
