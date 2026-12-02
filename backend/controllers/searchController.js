@@ -1,7 +1,7 @@
 const searchDocuments = require("../services/searchService");
 const Document = require("../models/Document");
 const IndexTerm = require("../models/IndexTerm");
-
+const expandQueryTerms = require("../services/fuzzySearch");
 // Search API
 const search = async (req, res) => {
   try {
@@ -59,6 +59,7 @@ const getCategories = async (req, res) => {
   }
 };
 
+
 const getSuggestions = async (req, res) => {
   try {
     const { q } = req.query;
@@ -73,12 +74,13 @@ const getSuggestions = async (req, res) => {
 
     const searchTerm = q.trim().toLowerCase();
 
+    // 1. Find prefix-based suggestions
     const escapedQuery = searchTerm.replace(
       /[.*+?^${}()|[\]\\]/g,
       "\\$&"
     );
 
-    const suggestions = await IndexTerm.find({
+    const prefixResults = await IndexTerm.find({
       term: {
         $regex: `^${escapedQuery}`
       }
@@ -88,10 +90,28 @@ const getSuggestions = async (req, res) => {
       .select("term -_id")
       .lean();
 
+    const prefixSuggestions = prefixResults.map(
+      (item) => item.term
+    );
+
+    // 2. Find fuzzy suggestions using existing fuzzySearch.js
+    const fuzzyResult = await expandQueryTerms([searchTerm]);
+
+    const fuzzySuggestions =
+      fuzzyResult.suggestions[searchTerm] || [];
+
+    // 3. Combine prefix and fuzzy suggestions
+    const combinedSuggestions = [
+      ...new Set([
+        ...prefixSuggestions,
+        ...fuzzySuggestions
+      ])
+    ].slice(0, 8);
+
     res.status(200).json({
       success: true,
       message: "Suggestions fetched successfully",
-      data: suggestions.map((item) => item.term)
+      data: combinedSuggestions
     });
 
   } catch (error) {
@@ -102,6 +122,7 @@ const getSuggestions = async (req, res) => {
     });
   }
 };
+
 
 module.exports = {
   search,

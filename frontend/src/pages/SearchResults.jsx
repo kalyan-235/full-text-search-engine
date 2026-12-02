@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import {
@@ -30,6 +30,9 @@ function SearchResults() {
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+
+  const searchInputRef = useRef(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -136,6 +139,7 @@ function SearchResults() {
 
         if (active) {
           setSuggestions(data);
+          setActiveSuggestion(-1);
         }
       } catch (err) {
         if (active) {
@@ -155,10 +159,30 @@ function SearchResults() {
     };
   }, [inputQuery, showSuggestions]);
 
+  // Close suggestions when clicking outside the search input area
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (
+        searchInputRef.current &&
+        !searchInputRef.current.contains(event.target)
+      ) {
+        setShowSuggestions(false);
+        setActiveSuggestion(-1);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
   // Handle input changes
   const handleInputChange = (e) => {
     setInputQuery(e.target.value);
     setShowSuggestions(true);
+    setActiveSuggestion(-1);
   };
 
   // Handle new search
@@ -169,6 +193,7 @@ function SearchResults() {
 
     setShowSuggestions(false);
     setSuggestions([]);
+    setActiveSuggestion(-1);
 
     setSearchParams({
       q: inputQuery.trim(),
@@ -183,6 +208,7 @@ function SearchResults() {
     setInputQuery(suggestion);
     setShowSuggestions(false);
     setSuggestions([]);
+    setActiveSuggestion(-1);
 
     setSearchParams({
       q: suggestion,
@@ -227,6 +253,40 @@ function SearchResults() {
     });
   };
 
+  // Handle keyboard navigation in suggestions
+  const handleKeyDown = (e) => {
+    if (e.key === "Escape") {
+      setShowSuggestions(false);
+      setActiveSuggestion(-1);
+      return;
+    }
+
+    if (!showSuggestions || suggestions.length === 0) {
+      return;
+    }
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+
+      setActiveSuggestion((prev) =>
+        prev < suggestions.length - 1 ? prev + 1 : 0
+      );
+    }
+
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+
+      setActiveSuggestion((prev) =>
+        prev > 0 ? prev - 1 : suggestions.length - 1
+      );
+    }
+
+    if (e.key === "Enter" && activeSuggestion >= 0) {
+      e.preventDefault();
+      handleSuggestionClick(suggestions[activeSuggestion]);
+    }
+  };
+
   const pagination = searchData?.pagination;
   const results = searchData?.results || [];
 
@@ -251,7 +311,10 @@ function SearchResults() {
           className="results-search-form"
           onSubmit={handleSearch}
         >
-          <div className="search-input-wrapper">
+          <div
+            className="search-input-wrapper"
+            ref={searchInputRef}
+          >
 
             <input
               type="text"
@@ -259,6 +322,7 @@ function SearchResults() {
               value={inputQuery}
               onChange={handleInputChange}
               onFocus={() => setShowSuggestions(true)}
+              onKeyDown={handleKeyDown}
               autoComplete="off"
             />
 
@@ -277,7 +341,10 @@ function SearchResults() {
                     <button
                       type="button"
                       key={`${suggestion}-${index}`}
-                      className="suggestion-item"
+                      className={`suggestion-item ${
+                        activeSuggestion === index ? "active" : ""
+                      }`}
+                      onMouseEnter={() => setActiveSuggestion(index)}
                       onClick={() => handleSuggestionClick(suggestion)}
                     >
                       <span>⌕</span>
