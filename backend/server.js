@@ -3,6 +3,9 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
+const adminAuthRoutes = require("./routes/adminAuthRoutes");
+const adminRoutes = require("./routes/adminRoutes");
+
 const connectDB = require("./config/db");
 
 const app = express();
@@ -11,6 +14,8 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+app.use("/api/admin", adminAuthRoutes);
+app.use("/api/admin", adminRoutes);
 app.use("/api/documents", require("./routes/documentRoutes"));
 app.use("/api/search", require("./routes/searchRoutes"));
 
