@@ -1,0 +1,269 @@
+
+.admin-login-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-family: "Inter", sans-serif;
+  background: #f8fafc;
+}
+
+/* Branding section */
+.admin-login-brand {
+  background: #101c36;
+  color: #fff;
+  padding: 55px 9%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 23px;
+  font-weight: 750;
+}
+
+.brand-logo > span > span {
+  color: #60a5fa;
+}
+
+.brand-icon {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #2563eb;
+}
+
+.brand-content {
+  max-width: 510px;
+  margin: 60px 0;
+}
+
+.brand-tag,
+.login-heading > span {
+  color: #3b82f6;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.brand-content h1 {
+  font-size: clamp(32px, 4vw, 49px);
+  line-height: 1.2;
+  margin: 22px 0;
+}
+
+.brand-content h1 span {
+  color: #60a5fa;
+}
+
+.brand-content p {
+  color: #b6c3d8;
+  line-height: 1.8;
+  font-size: 15px;
+}
+
+.brand-features {
+  margin-top: 35px;
+  display: grid;
+  gap: 19px;
+}
+
+.brand-features div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #dce6f5;
+  font-size: 14px;
+}
+
+.brand-features i {
+  color: #60a5fa;
+  font-size: 17px;
+}
+
+.brand-footer {
+  color: #8493aa;
+  font-size: 12px;
+}
+
+/* Login section */
+.admin-login-form-section {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 35px;
+}
+
+.admin-login-card {
+  width: 100%;
+  max-width: 430px;
+}
+
+.login-mobile-logo {
+  display: none;
+}
+
+.login-heading {
+  margin-bottom: 35px;
+}
+
+.login-heading h2 {
+  color: #172033;
+  font-size: 34px;
+  margin: 12px 0;
+}
+
+.login-heading p {
+  color: #7b8495;
+  font-size: 14px;
+}
+
+.admin-form-group {
+  margin-bottom: 23px;
+}
+
+.admin-form-group label {
+  display: block;
+  color: #263449;
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+
+.admin-input-wrapper {
+  height: 53px;
+  border: 1px solid #dce2eb;
+  background: #fff;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  padding: 0 15px;
+  gap: 12px;
+  transition: border-color 0.2s;
+}
+
+.admin-input-wrapper:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.09);
+}
+
+.admin-input-wrapper > i {
+  color: #8491a5;
+  font-size: 15px;
+}
+
+.admin-input-wrapper input {
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  height: 100%;
+  color: #172033;
+  font-size: 14px;
+}
+
+.admin-input-wrapper input::placeholder {
+  color: #a4adba;
+}
+
+.password-toggle {
+  border: none;
+  background: transparent;
+  color: #8491a5;
+  cursor: pointer;
+  padding: 5px;
+}
+
+.admin-login-error {
+  padding: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  border-radius: 8px;
+  font-size: 13px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.admin-login-button {
+  width: 100%;
+  height: 53px;
+  border: none;
+  border-radius: 9px;
+  background: #2563eb;
+  color: white;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.admin-login-button:hover:not(:disabled) {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+}
+
+.admin-login-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.login-security-note {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  margin-top: 27px;
+  color: #8491a5;
+  font-size: 12px;
+}
+
+.login-security-note i {
+  color: #16a34a;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .admin-login-page {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-login-brand {
+    display: none;
+  }
+
+  .admin-login-form-section {
+    min-height: 100vh;
+    padding: 25px;
+  }
+
+  .login-mobile-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #172033;
+    font-size: 21px;
+    font-weight: 750;
+    margin-bottom: 65px;
+  }
+
+  .login-mobile-logo i {
+    color: #2563eb;
+  }
+
+  .login-heading h2 {
+    font-size: 30px;
+  }
+}
